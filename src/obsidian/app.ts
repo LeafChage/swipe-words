@@ -8,7 +8,9 @@ import { ISODateString } from "@/core/iso-date-string";
 
 export interface IObsidianRepository {
   findAllFiles: () => TFile[],
-  findDueFiles: () => TFile[],
+  // the deck to start a session with: reviewed cards due today or earlier,
+  // plus up to `newCardsCount` never-reviewed ("new") cards.
+  findInitialCards: () => TFile[],
   rate: (file: TFile, rating: Rating) => Promise<void>,
   showQuizzFront: (file: TFile) => Promise<string>,
   showQuizzBack: (file: TFile) => Promise<string>,
@@ -38,7 +40,8 @@ export class ObsidianRepository implements IObsidianRepository {
     return File.loadFilesInFolder(promptDir);
   }
 
-  private readReviewState = (file: TFile): ReviewState => {
+  // null = a "new" card: no (complete) sw-* review frontmatter yet.
+  private readReviewState = (file: TFile): ReviewState | null => {
     const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
     const due = fm?.[DUE_KEY];
     const intervalDays = fm?.[INTERVAL_KEY];
@@ -47,20 +50,30 @@ export class ObsidianRepository implements IObsidianRepository {
     if (ISODateString.is(due) && typeof intervalDays === "number" && typeof ease === "number") {
       return { cardId: file.path, due, intervalDays, ease };
     }
-    // never reviewed yet -> treat as due immediately
-    return ReviewState.new(file.path, new Date());
+    return null;
   }
 
-  public findDueFiles = (): TFile[] => {
+  public findInitialCards = (): TFile[] => {
     const now = new Date();
-    return XArray.shuffle(this.findAllFiles().filter((file) => {
+    const all = this.findAllFiles();
+
+    // reviewed cards whose due date is today or earlier
+    const due = all.filter((file) => {
       const state = this.readReviewState(file);
-      return ISODateString.toDate(state.due) <= now;
-    }))
+      return state !== null && ISODateString.toDate(state.due) <= now;
+    });
+
+    // brand-new (never reviewed) cards, capped at newCardsCount
+    const newCardsCount = this.plugin.settings.newCardsCount ?? 0;
+    const newCards = XArray
+      .shuffle(all.filter((file) => this.readReviewState(file) === null))
+      .slice(0, newCardsCount);
+
+    return XArray.shuffle([...due, ...newCards]);
   }
 
   public rate = async (file: TFile, rating: Rating): Promise<void> => {
-    const current = this.readReviewState(file);
+    const current = this.readReviewState(file) ?? ReviewState.new(file.path, new Date());
     const updated = ReviewState.updateSchedule(current, rating, new Date());
 
     await this.app.fileManager.processFrontMatter(file, (fm) => {

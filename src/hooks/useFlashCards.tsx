@@ -24,9 +24,9 @@ export const useFlashCards = (
                 setIsLoading(true);
                 setError(null);
 
-                const dueFiles = repository.findDueFiles();
+                const initialFiles = repository.findInitialCards();
                 const loadedCards = await Promise.all(
-                    dueFiles.map(async (file) => ({
+                    initialFiles.map(async (file) => ({
                         id: file.path,
                         front: await repository.showQuizzFront(file),
                         answer: await repository.showQuizzBack(file),
