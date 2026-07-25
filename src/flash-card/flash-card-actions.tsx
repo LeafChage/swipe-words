@@ -13,7 +13,9 @@ export const FlashCardActions: FC<FlashCardActionsProps> = ({
 }) => {
     return (
         <div className="flex flex-col gap-3 bg-white p-4">
-            <ShowButton onClick={onShow}>Show</ShowButton>
+            <div className="flex">
+                <ShowButton onClick={onShow}>Show</ShowButton>
+            </div>
             <div className="flex gap-2">
                 <AgainButton onClick={() => onRate("again")}>Again</AgainButton>
                 <HardButton onClick={() => onRate("hard")}>Hard</HardButton>
