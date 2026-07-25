@@ -28,6 +28,27 @@ export class SwipeWordsPluginSettingTab extends PluginSettingTab {
 
         new FolderSuggestion(this.app, text.inputEl, onChange);
       });
+
+    new Setting(containerEl)
+      .setName("New Cards Count")
+      .setDesc("How many never-reviewed cards to add to each session")
+      .addText(text => {
+        text.inputEl.type = "number";
+        text.inputEl.min = "0";
+
+        text.setPlaceholder("e.g. 20")
+          .setValue(
+            this.plugin.settings.newCardsCount != null
+              ? String(this.plugin.settings.newCardsCount)
+              : ""
+          )
+          .onChange(async (value) => {
+            const n = Number(value);
+            if (!Number.isInteger(n) || n < 0) return;
+            this.plugin.settings.newCardsCount = n;
+            await this.plugin.saveSetting("newCardsCount", n);
+          });
+      });
   }
 }
 

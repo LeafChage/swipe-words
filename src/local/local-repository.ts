@@ -14,22 +14,39 @@ import { XArray } from "@/x";
 export interface LocalCardFixture {
   basename: string;
   back: string;
+  // undefined = a "new" card that has never been reviewed yet.
   review?: ReviewState;
 }
 
 interface LocalCard {
   basename: string;
   back: string;
-  review: ReviewState;
+  // undefined = a "new" card that has never been reviewed yet.
+  review?: ReviewState;
 }
 
-export const DEFAULT_LOCAL_FIXTURES: LocalCardFixture[] = [
+// new cards (no review state) — only `newCardsCount` of these join the deck
+export const DEFAULT_LOCAL_NEW_FIXTURES: LocalCardFixture[] = [
   { basename: "apple", back: "- **意味**: りんご\n- **例文**: A common, round fruit with red, green, or yellow skin." },
   { basename: "run", back: "- **意味**: 走る (はしる)\n- **例文**: To move at a speed faster than a walk." },
   { basename: "library", back: "- **意味**: 図書館 (としょかん)\n- **例文**: A place where books are kept for people to read or borrow." },
   { basename: "beautiful", back: "- **意味**: 美しい (うつくしい)\n- **例文**: Pleasing to look at; attractive." },
   { basename: "decision", back: "- **意味**: 決断 (けつだん)\n- **例文**: A conclusion or resolution reached after consideration." },
+];
+export const DEFAULT_LOCAL_FIXTURES: LocalCardFixture[] = [
+  ...DEFAULT_LOCAL_NEW_FIXTURES,
   {
+    // reviewed and due today -> always in the deck
+    basename: "due today example",
+    back: "- **note**: This one was reviewed before and is due today, so it should show up.",
+    review: {
+      ...ReviewState.new("due today example", new Date()),
+      due: ISODateString.from(addDays(new Date(), -1)),
+      intervalDays: 1,
+    },
+  },
+  {
+    // reviewed but scheduled ahead -> should NOT show up
     basename: "not due yet example",
     back: "- **note**: This one is already scheduled a few days out, so it should not show up in the due list.",
     review: {
@@ -52,13 +69,18 @@ const toTFile = (card: LocalCard): TFile => ({
 
 export class LocalRepository implements IObsidianRepository {
   private readonly cards: LocalCard[];
+  private readonly newCardsCount: number;
 
-  public constructor(fixtures: LocalCardFixture[] = DEFAULT_LOCAL_FIXTURES) {
+  public constructor(
+    fixtures: LocalCardFixture[] = DEFAULT_LOCAL_FIXTURES,
+    newCardsCount = 3,
+  ) {
     this.cards = fixtures.map((f) => ({
       basename: f.basename,
       back: f.back,
-      review: f.review ?? ReviewState.new(f.basename, new Date()),
+      review: f.review,
     }));
+    this.newCardsCount = newCardsCount;
   }
 
   private findCard = (file: TFile): LocalCard => {
@@ -73,16 +95,30 @@ export class LocalRepository implements IObsidianRepository {
     return this.cards.map(toTFile);
   }
 
-  public findDueFiles = (): TFile[] => {
+  public findInitialCards = (): TFile[] => {
     const now = new Date();
-    const due = this.cards.filter((c) => ISODateString.toDate(c.review.due) <= now);
-    console.log("[LocalRepository] due:", due.map((c) => ({ basename: c.basename, ...c.review })));
-    return XArray.shuffle(due).map(toTFile);
+
+    // reviewed cards whose due date is today or earlier
+    const due = this.cards.filter(
+      (c) => c.review != null && ISODateString.toDate(c.review.due) <= now,
+    );
+
+    // brand-new (never reviewed) cards, capped at newCardsCount
+    const newCards = XArray
+      .shuffle(this.cards.filter((c) => c.review == null))
+      .slice(0, this.newCardsCount);
+
+    console.log(
+      "[LocalRepository] due:", due.map((c) => c.basename),
+      "new:", newCards.map((c) => c.basename),
+    );
+    return XArray.shuffle([...due, ...newCards]).map(toTFile);
   }
 
   public rate = async (file: TFile, rating: Rating): Promise<void> => {
     const card = this.findCard(file);
-    card.review = ReviewState.updateSchedule(card.review, rating, new Date());
+    const current = card.review ?? ReviewState.new(card.basename, new Date());
+    card.review = ReviewState.updateSchedule(current, rating, new Date());
     console.log("[LocalRepository] rated", rating, "->", card.basename, card.review);
   }
 
