@@ -6,60 +6,76 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 "Swipe Words" (plugin id `swipe-words`) is an Obsidian plugin. It opens a
 Tinder/Anki-style card view over a folder of notes: each note is a flashcard
-(filename = front, note body = back), and swiping/tapping marks a frontmatter
-boolean column as remembered or forgotten. It is built with Bun + React 19 +
-Tailwind and packaged as a single CJS bundle Obsidian loads (`main.js` +
-`styles.css`).
+(the `front` frontmatter key is the question, the `back-*` keys are the
+answer), and rating a card Again/Hard/Good/Easy schedules when it is next
+due, SM-2 style. It is built with Bun + React 18 + Tailwind and packaged as a
+single CJS bundle Obsidian loads (`main.js` + `styles.css`).
 
 ## Commands
 
 - `bun install` — install deps
 - `bun run dev` — watch build (`build.ts` via `bun --watch`)
+- `bun run dev:web` — browser-only dev server (`bun --hot ./src/index.html`);
+  runs the React app against in-memory fixtures with no Obsidian involved
 - `bun run build` — one-off build: TS bundle (`build:ts`) + Tailwind CSS (`build:css`)
-- `bun run build:release` — `NODE_ENV=development` build, then zips `dist/main.js dist/main.css dist/styles.css manifest.json` into `swipe-card.zip` (this is what CI runs on release)
+- `bun run build:release` — `NODE_ENV=development` build, then zips `dist/main.js dist/styles.css manifest.json` into `swipe-card.zip`
+- `bun run lint` — ESLint over `src/` plus `tsc --noEmit`; this is the
+  typecheck entry point, and CI runs it on release
 - `bun test` — run all tests (Bun's built-in test runner, files matched as `*.test.ts`)
 - `bun test src/x/index.test.ts` — run a single test file
-- No lint/typecheck script is defined; use `bunx tsc --noEmit` if you need to typecheck manually
 
 There is no `test` npm script — always invoke `bun test` directly.
 
-Releases are cut by bumping the `version` in `manifest.json` and manually
-running the `Release` GitHub Actions workflow (`workflow_dispatch` only, see
-`.github/workflows/release.yaml`); it reads the version from `manifest.json`
-and uploads `swipe-card.<version>.zip` to a GitHub Release with that tag.
+Releases: bump `version` in `manifest.json`, then run `./release.bash`, which
+tags the commit with that version and pushes the tag. The tag push triggers
+the `Release` workflow (`.github/workflows/release.yaml`), which runs
+`bun install`, `bun run lint`, `bun run build:release` and creates a **draft**
+GitHub Release with `manifest.json`, `dist/styles.css` and `dist/main.js`
+attached as loose files (not the zip). The workflow also declares
+`workflow_dispatch`, but that path derives its tag name from `GITHUB_REF` and
+so only behaves correctly when triggered by a tag.
 
 ## Architecture
 
-The code is split into three layers, and dependencies only point one
-direction: `core/` ← `obsidian/` ← UI (`App.tsx`, `flash-card/`, `hooks/`).
+The code is split into layers, and dependencies only point one direction:
+`core/` + `tts/` ← `obsidian/` ← UI (`App.tsx`, `flash-card/`, `hooks/`).
 
 - **`src/core/`** — plain TypeScript, no Obsidian or React imports. Domain
   logic for spaced repetition: `rating.ts` (`Rating` = again/hard/good/easy),
-  `review.ts` (`ReviewState`, ease/interval scheduling à la SM-2), `log.ts`
-  (`ReviewLog`, built with a fluent/telescoping builder), `iso-string.ts`
-  (branded `ISOString` type), `diff.ts` (`{from, to}` shape used by
-  `ReviewLog` fields). This SRS scheduling logic is not yet wired into the
-  card flow — the live plugin currently tracks memorized/forgotten as a
-  single frontmatter boolean (see `findForgotFiles`/`checkColumn` in
-  `obsidian/app.ts`), not full ease/interval scheduling. When extending
+  `review.ts` (`ReviewState` plus `ReviewState.new`/`updateSchedule` — the
+  ease/interval scheduling), `log.ts` (`ReviewLog`, built with a
+  fluent/telescoping builder), `iso-string.ts` / `iso-date-string.ts`
+  (branded `ISOString` / `ISODateString` types), `diff.ts` (`{from, to}`
+  shape used by `ReviewLog` fields), `tts-markup.ts` (parser for the
+  `!tts[text](lang)` inline notation). `ReviewState` is live — `rate()`
+  drives it — but nothing persists `ReviewLog` anywhere yet. When extending
   review logic, keep it here and keep it Obsidian-free so it stays unit
   testable with `bun test`.
 - **`src/obsidian/`** — the only layer allowed to import the `obsidian` API.
   - `app.ts`: `ObsidianRepository` implements `IObsidianRepository` — reads
-    files from the configured `quizzDirectory`, filters "forgot" files by
-    frontmatter `column`, reads/writes that column via
-    `app.fileManager.processFrontMatter`.
+    files from the configured `quizzDirectory`; `findInitialCards` builds a
+    session deck from cards due today or earlier plus up to `newCardsCount`
+    never-reviewed ones; `rate` runs `ReviewState.updateSchedule` and writes
+    `sw-due` / `sw-interval` / `sw-ease` back via
+    `app.fileManager.processFrontMatter`; `showQuizzFront` reads the `front`
+    key and `showQuizzBack` renders every `back-<label>` key into
+    `- **label**: value` lines.
   - `api.ts`: `ObsidianUI` implements `UIAPI` — thin wrapper around
-    `Notice` and `MarkdownModal` (obsidian's markdown modal, used to reveal
-    a card's answer).
+    `Notice` and `MarkdownModal`. `markdownModal` has no UI trigger yet.
   - `context.tsx`: React contexts (`RepositoryContext`, `UIAPIContext`) that
     inject the above two into the component tree.
   - `view.tsx`: `SwipeWordsView extends ItemView` — mounts the React root
     and provides the context values from the plugin instance.
   - `settings.ts` / `settings-tab.ts` / `folder-suggestion.ts`: plugin
-    settings (`quizzDirectory`, `column`) and their settings-tab UI,
+    settings (`quizzDirectory`, `newCardsCount`) and their settings-tab UI,
     including a folder-path autocomplete.
   - `markdown-modal.ts`, `x.ts` (file/folder helpers).
+- **`src/tts/`** — text-to-speech behind the `TtsAPI` interface, injected via
+  `TtsContext`. Deliberately *not* under `obsidian/`: `WebSpeechTts` is plain
+  Web Speech API code, so the same implementation backs both the plugin and
+  the browser harness. Notes opt phrases in with `!tts[text](lang)` inside a
+  `back-*` value; `TtsMarkup.parse` splits the value and `flash-card/tts-text.tsx`
+  renders the tagged parts as tappable text.
 - **`src/main.ts`** — `SwipeWordsPlugin extends Plugin`, the Obsidian entry
   point. Registers the view, the "Open Swipe words view" command, and the
   settings tab; owns `settings` and persists them via `saveData`/`loadData`.
@@ -68,19 +84,27 @@ direction: `core/` ← `obsidian/` ← UI (`App.tsx`, `flash-card/`, `hooks/`).
   instead of importing the concrete plugin class.
 - **UI** (`App.tsx`, `flash-card-component.tsx`, `hooks/useFlashCards.tsx`,
   `flash-card/*`) — React components, styled with Tailwind utility classes.
-  `useFlashCards` pulls `IObsidianRepository`/`UIAPI` out of context via
-  `use()`, loads forgotten files into `FlashCardProps[]`, and exposes
-  swipe/remember/forget handlers and a "show answer" modal trigger.
-  `flash-card-stack.tsx` renders up to 3 stacked cards with a
-  scale/translate effect; `flash-card.tsx` handles the swipe-away animation
-  before calling `onForget`/`onRemember`.
+  `useFlashCards` takes `IObsidianRepository`/`UIAPI` as arguments (the
+  contexts are read in `flash-card-component.tsx`), loads `findInitialCards`
+  into `FlashCardProps[]`, and exposes `handleCardAction`, which rates the
+  card and drops it from the stack. `flash-card-stack.tsx` renders up to 3
+  stacked cards with a scale/translate effect; `flash-card.tsx` flips between
+  question and answer faces and plays a fly-off animation before calling
+  `onRate` — despite the plugin's name there is no touch-drag gesture, the
+  animation is button-triggered.
+- **`src/local/`** — browser-only stand-ins used by `src/frontend.tsx` (the
+  `dev:web` entry point): `LocalRepository` serves in-memory card fixtures
+  and `LocalUI` fakes `Notice`/modal with console logs and a plain overlay.
+  Keep the provider tree here in the same shape as `obsidian/view.tsx` so the
+  harness stays representative.
 - **`src/x/`** — small generic utilities not specific to Obsidian or the
   domain (currently `XArray.shuffle`).
 
-Everything in `obsidian/` and `core/` is defined behind an interface
-(`IObsidianRepository`, `UIAPI`, `SaveableSetting`) so the React layer never
-imports Obsidian types directly — keep new features following that pattern
-rather than reaching for `app.vault`/`app.workspace` from components.
+Everything in `obsidian/`, `core/` and `tts/` is defined behind an interface
+(`IObsidianRepository`, `UIAPI`, `TtsAPI`, `SaveableSetting`) so the React
+layer never imports Obsidian types or browser globals directly — keep new
+features following that pattern rather than reaching for
+`app.vault`/`app.workspace`/`window.*` from components.
 
 `build.ts` bundles only `src/main.ts` as the entrypoint with `obsidian`
 marked `external` (Obsidian provides it at runtime) and CJS/`node` target,
