@@ -29,6 +29,32 @@ Each note in the quizz directory is one flashcard:
   Repeated labels need unique key names (e.g. `back-meaning①`/ `back-meaning②`).
 - **Scheduling**: the plugin manages `sw-due`, `sw-interval`, `sw-ease` frontmatter automatically once you rate a card for the first time — don't edit these by hand.
 
+### Text-to-speech
+
+Any `back-*` value can mark a phrase as speakable with `!tts[<text>](<lang>)`.
+The bracketed text is what the card displays — tapping it (or the 🔊 next to
+it) reads it aloud in the given language:
+
+```yaml
+---
+front: decision
+back-意味: '!tts[決断](ja-JP) (けつだん)'
+back-例文: 'A conclusion reached after consideration. !tts[It was a hard decision.](en-US)'
+---
+```
+
+- `<lang>` is a BCP-47 tag (`en-US`, `en-GB`, `ja-JP`, …) and is required. A
+  matching system voice is used when one is installed, otherwise the speech
+  engine picks its own fallback for that language.
+- A value can mix plain text and several tags; only the tagged parts become
+  tappable.
+- Anything that isn't a well-formed tag is left visible exactly as written,
+  never silently dropped.
+- Because YAML reads a leading `!` as a tag indicator, wrap the value in
+  quotes (`'…'`) whenever it *starts* with `!tts`.
+- Speech uses the Web Speech API and your OS's built-in voices: it works
+  offline and nothing is sent anywhere. Front sides aren't speakable yet.
+
 ## Development
 
 - `bun install` — install dependencies
@@ -49,4 +75,4 @@ GitHub Actions workflow (`workflow_dispatch`). It builds with `bun run build:rel
 - **Review history isn't persisted** — `ReviewLog` (an ease/interval/due diff per review, `src/core/log.ts`) exists but nothing writes it anywhere yet.
 - **No "detail view"** — there's no way to see a card's full note content beyond the flipped `back-*` summary. A fuller detail screen using Obsidian's native markdown rendering (`src/obsidian/markdown-modal.ts`) is planned but not wired up to any UI trigger yet.
 - **No real swipe gesture** — despite the name, cards are advanced by tapping the Again / Hard / Good / Easy buttons; the fly-off animation is button-triggered. Touch-drag-to-swipe (`onTouchStart`/`onPointerMove`) isn't implemented yet.
-- **No text-to-speech** — reading a card's front/back aloud (e.g. via the Web Speech API) for pronunciation practice is planned but not implemented.
+

@@ -27,11 +27,13 @@ interface LocalCard {
 
 // new cards (no review state) — only `newCardsCount` of these join the deck
 export const DEFAULT_LOCAL_NEW_FIXTURES: LocalCardFixture[] = [
-  { basename: "apple", back: "- **意味**: りんご\n- **例文**: A common, round fruit with red, green, or yellow skin." },
+  { basename: "apple", back: "- **意味**: りんご\n- **例文**: !tts[A common, round fruit with red, green, or yellow skin.](en-US)" },
   { basename: "run", back: "- **意味**: 走る (はしる)\n- **例文**: To move at a speed faster than a walk." },
   { basename: "library", back: "- **意味**: 図書館 (としょかん)\n- **例文**: A place where books are kept for people to read or borrow." },
   { basename: "beautiful", back: "- **意味**: 美しい (うつくしい)\n- **例文**: Pleasing to look at; attractive." },
-  { basename: "decision", back: "- **意味**: 決断 (けつだん)\n- **例文**: A conclusion or resolution reached after consideration." },
+  // mixed plain text and two tts tags in different languages, to exercise
+  // segment splitting in the browser harness
+  { basename: "decision", back: "- **意味**: !tts[決断](ja-JP) (けつだん)\n- **例文**: A conclusion or resolution reached after consideration. → !tts[It was a hard decision.](en-US)" },
 ];
 export const DEFAULT_LOCAL_FIXTURES: LocalCardFixture[] = [
   ...DEFAULT_LOCAL_NEW_FIXTURES,

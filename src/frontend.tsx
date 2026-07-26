@@ -12,6 +12,8 @@ import { App } from "./App";
 import { RepositoryContext, UIAPIContext } from "./obsidian/context";
 import { LocalRepository } from "./local/local-repository";
 import { LocalUI } from "./local/local-ui";
+import { TtsContext } from "./tts/context";
+import { WebSpeechTts } from "./tts/tts-api";
 
 const elem = document.getElementById("root")!;
 const app = (
@@ -20,7 +22,11 @@ const app = (
             backed by in-memory fixtures instead of a real vault */}
         <RepositoryContext.Provider value={new LocalRepository()}>
             <UIAPIContext.Provider value={new LocalUI()}>
-                <App />
+                {/* the very same WebSpeechTts the plugin uses — it's plain
+                    browser code, so no local stand-in is needed */}
+                <TtsContext.Provider value={new WebSpeechTts()}>
+                    <App />
+                </TtsContext.Provider>
             </UIAPIContext.Provider>
         </RepositoryContext.Provider>
     </StrictMode>
