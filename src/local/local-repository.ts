@@ -14,6 +14,8 @@ import { XArray } from "@/x";
 export interface LocalCardFixture {
   basename: string;
   back: string;
+  // defaults to `basename`; set it to exercise !tts markup on the front.
+  front?: string;
   // undefined = a "new" card that has never been reviewed yet.
   review?: ReviewState;
 }
@@ -21,13 +23,16 @@ export interface LocalCardFixture {
 interface LocalCard {
   basename: string;
   back: string;
+  front?: string;
   // undefined = a "new" card that has never been reviewed yet.
   review?: ReviewState;
 }
 
 // new cards (no review state) — only `newCardsCount` of these join the deck
 export const DEFAULT_LOCAL_NEW_FIXTURES: LocalCardFixture[] = [
-  { basename: "apple", back: "- **意味**: りんご\n- **例文**: !tts[A common, round fruit with red, green, or yellow skin.](en-US)" },
+  // `auto` on both sides: the word reads itself aloud as the card comes up,
+  // the example sentence when the card is flipped
+  { basename: "apple", front: "!tts[apple](en-US, auto)", back: "- **意味**: りんご\n- **例文**: !tts[A common, round fruit with red, green, or yellow skin.](en-US, auto)" },
   { basename: "run", back: "- **意味**: 走る (はしる)\n- **例文**: To move at a speed faster than a walk." },
   { basename: "library", back: "- **意味**: 図書館 (としょかん)\n- **例文**: A place where books are kept for people to read or borrow." },
   { basename: "beautiful", back: "- **意味**: 美しい (うつくしい)\n- **例文**: Pleasing to look at; attractive." },
@@ -75,11 +80,12 @@ export class LocalRepository implements IObsidianRepository {
 
   public constructor(
     fixtures: LocalCardFixture[] = DEFAULT_LOCAL_FIXTURES,
-    newCardsCount = 3,
+    newCardsCount = 10,
   ) {
     this.cards = fixtures.map((f) => ({
       basename: f.basename,
       back: f.back,
+      front: f.front,
       review: f.review,
     }));
     this.newCardsCount = newCardsCount;
@@ -125,7 +131,7 @@ export class LocalRepository implements IObsidianRepository {
   }
 
   public showQuizzFront = (file: TFile): Promise<string> => {
-    return Promise.resolve(file.basename);
+    return Promise.resolve(this.findCard(file).front ?? file.basename);
   }
 
   public showQuizzBack = (file: TFile): Promise<string> => {

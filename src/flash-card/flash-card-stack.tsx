@@ -32,6 +32,7 @@ export const FlashCardStack: FC<FlashCardStackProps> = ({ cards, onAction }) => 
                                         id={card.id}
                                         front={card.front}
                                         answer={card.answer}
+                                        isTop={isTop}
                                         onRate={(rating) => onAction(card, rating)}
                                     />
                                 </div>

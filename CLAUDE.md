@@ -73,9 +73,19 @@ The code is split into layers, and dependencies only point one direction:
 - **`src/tts/`** — text-to-speech behind the `TtsAPI` interface, injected via
   `TtsContext`. Deliberately *not* under `obsidian/`: `WebSpeechTts` is plain
   Web Speech API code, so the same implementation backs both the plugin and
-  the browser harness. Notes opt phrases in with `!tts[text](lang)` inside a
-  `back-*` value; `TtsMarkup.parse` splits the value and `flash-card/tts-text.tsx`
-  renders the tagged parts as tappable text.
+  the browser harness. Notes opt phrases in with `!tts[text](lang[, auto])` in
+  the `front` value or a `back-*` value; `TtsMarkup.parse` splits the value and
+  `flash-card/tts-text.tsx` renders the tagged parts as tappable text. The
+  markup is the only place TTS is configured — there is no plugin setting. The
+  `auto` flag (bare and lower-case, matched exactly) makes a side speak its
+  first such phrase once visible (`hooks/useTtsAutoPlay.ts`); `speak` takes a
+  single `Phrase` and interrupts, so a second `auto` on the same side is
+  ignored rather than queued. `TtsAPI.canAutoPlay()` guards that: browsers
+  drop an unprompted `speak()` until the document has sticky user activation.
+  Rather than fail silently, `useTtsAutoPlay` hands the phrase back so
+  `flash-card.tsx` can render a "Tap to enable sound" button — that tap is the
+  gesture, so it plays the phrase *and* unblocks every later side. A tap on a
+  🔊 always goes through for the same reason.
 - **`src/main.ts`** — `SwipeWordsPlugin extends Plugin`, the Obsidian entry
   point. Registers the view, the "Open Swipe words view" command, and the
   settings tab; owns `settings` and persists them via `saveData`/`loadData`.
@@ -91,7 +101,10 @@ The code is split into layers, and dependencies only point one direction:
   stacked cards with a scale/translate effect; `flash-card.tsx` flips between
   question and answer faces and plays a fly-off animation before calling
   `onRate` — despite the plugin's name there is no touch-drag gesture, the
-  animation is button-triggered.
+  animation is button-triggered. Note that "rendered" is not "visible" here:
+  the cards behind the top one stay mounted and the answer face stays in the
+  DOM rotated away, so anything that reacts to a side being *seen* (TTS
+  auto-play) has to be driven by `isTop`/`isFlipped`, not by mounting.
 - **`src/local/`** — browser-only stand-ins used by `src/frontend.tsx` (the
   `dev:web` entry point): `LocalRepository` serves in-memory card fixtures
   and `LocalUI` fakes `Notice`/modal with console logs and a plain overlay.

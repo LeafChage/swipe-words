@@ -8,10 +8,10 @@
     "dev": "bun --watch build.ts",
     "dev:web": "bun --hot ./src/index.html",
     "build": "bun run build:ts && bun run build:css",
-    "build:release": "NODE_ENV=development bun run build && bun run package",
+    "build:release": "NODE_ENV=production bun run build",
     "build:ts": "bun run ./build.ts",
     "build:css": "tailwindcss -i ./src/index.css -o ./dist/styles.css",
-    "package": "zip -j swipe-card.zip dist/main.js dist/styles.css manifest.json"
+    "package": "cp manifest.debug.json ./dist/manifest.json && zip -j swipe-card.zip dist/main.js dist/styles.css dist/manifest.json"
   },
   "dependencies": {
     "bulma": "^1.0.4",

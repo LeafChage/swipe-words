@@ -6,14 +6,24 @@
  * the very same implementation backs both the plugin (`obsidian/view.tsx`) and
  * the browser-only dev harness (`frontend.tsx`); no local stand-in needed.
  */
+export type Phrase = { text: string, lang: string };
+
 export interface TtsAPI {
   // false when the platform has no speech synthesis at all; callers should
   // fall back to showing the text without a play affordance.
   isAvailable: () => boolean;
-  speak: (text: string, lang: string) => void;
+  // false while speaking on our own initiative would be refused; a tap on a
+  // 🔊 is a user gesture and can always call `speak` regardless.
+  canAutoPlay: () => boolean;
+  // interrupts whatever is being said, then reads this phrase
+  speak: (phrase: Phrase) => void;
 }
 
 const normalizeLang = (lang: string) => lang.toLowerCase().replace(/_/g, "-");
+
+// `navigator.userActivation` is Chromium-only and missing from some TS DOM
+// libs, so read it structurally instead of relying on the ambient type.
+type WithUserActivation = { userActivation?: { hasBeenActive: boolean } };
 
 /**
  * Backed by the Web Speech API, which Obsidian gives us for free on desktop
@@ -24,7 +34,23 @@ export class WebSpeechTts implements TtsAPI {
   public isAvailable = (): boolean =>
     typeof window !== "undefined" && "speechSynthesis" in window;
 
-  public speak = (text: string, lang: string): void => {
+  /**
+   * Chromium refuses `speak()` until the document has seen a user gesture
+   * ("sticky activation"), so a card side that comes up before the user has
+   * touched anything must not try to speak itself — it would just be dropped
+   * with `not-allowed`. One tap anywhere lifts this for the rest of the
+   * session, which in Obsidian normally happens just by opening the view.
+   *
+   * WebKit (Obsidian mobile) has the same restriction but doesn't expose the
+   * flag; there we optimistically try, and `speak` reports it if refused.
+   */
+  public canAutoPlay = (): boolean => {
+    if (!this.isAvailable()) return false;
+    return (navigator as Navigator & WithUserActivation)
+      .userActivation?.hasBeenActive ?? true;
+  }
+
+  public speak = ({ text, lang }: Phrase): void => {
     if (!this.isAvailable()) return;
 
     // Drop whatever is still being said so rapid taps replace each other
@@ -33,11 +59,28 @@ export class WebSpeechTts implements TtsAPI {
 
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = lang;
+    utterance.onerror = this.reportError;
 
     const voice = this.findVoice(lang);
     if (voice) utterance.voice = voice;
 
     window.speechSynthesis.speak(utterance);
+  }
+
+  private reportError = (event: SpeechSynthesisErrorEvent): void => {
+    switch (event.error) {
+      // expected: every new phrase cancels the previous one
+      case "interrupted":
+      case "canceled":
+        return;
+      case "not-allowed":
+        console.warn(
+          "[swipe-words] speech was blocked — the browser wants a tap or key press in this view first.",
+        );
+        return;
+      default:
+        console.warn(`[swipe-words] speech failed: ${event.error}`);
+    }
   }
 
   /**
