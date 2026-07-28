@@ -1,6 +1,7 @@
 import type { FC } from "react";
 import { FlashCardFace } from "./flash-card-face";
 import { FlashCardAnswer } from "./flash-card-answer";
+import { TtsMarkupText } from "./tts-text";
 
 type FlashCardBodyProps = {
     front: string;
@@ -21,7 +22,7 @@ export const FlashCardBody: FC<FlashCardBodyProps> = ({
             >
                 <FlashCardFace label="Question" className="items-center justify-center text-center">
                     <h1 className="text-3xl font-bold leading-tight text-slate-900">
-                        {front}
+                        <TtsMarkupText source={front} />
                     </h1>
                 </FlashCardFace>
                 <FlashCardFace

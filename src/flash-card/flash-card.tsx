@@ -2,6 +2,7 @@ import { useState, type FC } from "react";
 import { FlashCardBody } from "./flash-card-body";
 import { FlashCardActions } from "./flash-card-actions";
 import type { Rating } from "../core/rating";
+import { useTtsAutoPlay } from "@/hooks/useTtsAutoPlay";
 
 type CardData = {
     id: string;
@@ -41,10 +42,21 @@ const getSwipeStyle = (direction: "right" | "left" | null) => {
 const directionForRating = (rating: Rating): "left" | "right" =>
     rating === "again" || rating === "hard" ? "left" : "right";
 
-export const FlashCard: FC<FlashCardProps> = ({ front, answer, onRate }) => {
+// `isTop` is what makes this card the one actually being looked at; the cards
+// stacked behind it are mounted but never visible.
+export const FlashCard: FC<FlashCardProps & { isTop: boolean }> = ({
+    front,
+    answer,
+    onRate,
+    isTop,
+}) => {
     const [flyDirection, setFlyDirection] =
         useState<"left" | "right" | null>(null);
     const [isFlipped, setIsFlipped] = useState(false);
+
+    // reads itself aloud when it comes into view, and again on each flip
+    const playBlockedAutoPlay =
+        useTtsAutoPlay(isTop ? (isFlipped ? answer : front) : null);
 
     const rateCard = (rating: Rating) => {
         setFlyDirection(directionForRating(rating));
@@ -61,6 +73,20 @@ export const FlashCard: FC<FlashCardProps> = ({ front, answer, onRate }) => {
             style={getSwipeStyle(flyDirection)}
         >
             <FlashCardBody front={front} answer={answer} isFlipped={isFlipped} />
+            {/* only ever shown before the first tap of the session: the
+                browser won't speak unprompted, so ask for the gesture instead
+                of failing silently. `shadow-none` for the same reason as in
+                `tts-text.tsx`: Obsidian's unlayered `button` rule would
+                otherwise put its own `--input-shadow` under this one. */}
+            {playBlockedAutoPlay && (
+                <button
+                    type="button"
+                    onClick={playBlockedAutoPlay}
+                    className="mx-4 mb-2 rounded-2xl bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-600 shadow-none ring-1 ring-sky-100 transition hover:bg-sky-100"
+                >
+                    🔊 Tap to enable sound
+                </button>
+            )}
             <FlashCardActions
                 onShow={() => setIsFlipped((flipped) => !flipped)}
                 onRate={rateCard}

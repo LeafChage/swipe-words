@@ -85,7 +85,10 @@ export class ObsidianRepository implements IObsidianRepository {
 
   public showQuizzFront = (file: TFile): Promise<string> => {
     const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-    return Promise.resolve(fm?.[FRONT_KEY]);
+    const front = fm?.[FRONT_KEY];
+    // frontmatter is untyped: `front: 2026` parses as a number, and the tts
+    // markup parser needs a real string.
+    return Promise.resolve(front == null ? "" : String(front));
   }
 
   public showQuizzBack = (file: TFile): Promise<string> => {

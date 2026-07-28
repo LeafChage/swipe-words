@@ -31,13 +31,13 @@ Each note in the quizz directory is one flashcard:
 
 ### Text-to-speech
 
-Any `back-*` value can mark a phrase as speakable with `!tts[<text>](<lang>)`.
-The bracketed text is what the card displays — tapping it (or the 🔊 next to
-it) reads it aloud in the given language:
+The `front` value and any `back-*` value can mark a phrase as speakable with
+`!tts[<text>](<lang>[, auto])`. The bracketed text is what the card displays —
+tapping it (or the 🔊 next to it) reads it aloud in the given language:
 
 ```yaml
 ---
-front: decision
+front: '!tts[decision](en-US, auto)'
 back-意味: '!tts[決断](ja-JP) (けつだん)'
 back-例文: 'A conclusion reached after consideration. !tts[It was a hard decision.](en-US)'
 ---
@@ -46,6 +46,11 @@ back-例文: 'A conclusion reached after consideration. !tts[It was a hard decis
 - `<lang>` is a BCP-47 tag (`en-US`, `en-GB`, `ja-JP`, …) and is required. A
   matching system voice is used when one is installed, otherwise the speech
   engine picks its own fallback for that language.
+- `auto` makes the phrase read itself as soon as its side becomes visible —
+  the question when the card reaches the top of the stack, the answer when you
+  flip it. Without it, the phrase only speaks when tapped. Write it bare and
+  lower-case, like the language: `"auto"` and `AUTO` aren't recognised.
+- If a side has several `auto` phrases only the first one plays; tap the rest.
 - A value can mix plain text and several tags; only the tagged parts become
   tappable.
 - Anything that isn't a well-formed tag is left visible exactly as written,
@@ -53,7 +58,12 @@ back-例文: 'A conclusion reached after consideration. !tts[It was a hard decis
 - Because YAML reads a leading `!` as a tag indicator, wrap the value in
   quotes (`'…'`) whenever it *starts* with `!tts`.
 - Speech uses the Web Speech API and your OS's built-in voices: it works
-  offline and nothing is sent anywhere. Front sides aren't speakable yet.
+  offline and nothing is sent anywhere.
+- Browsers refuse to speak until you've interacted with the page. Normally
+  opening the view is interaction enough, but if the view is already open when
+  Obsidian starts, the first card shows a **Tap to enable sound** button
+  instead of playing. Tapping it plays that phrase and lifts the restriction
+  for the rest of the session.
 
 ## Development
 
