@@ -1,0 +1,10 @@
+{
+  "id": "swipe-cards",
+  "name": "Swipe Words Debug",
+  "version": "0.0.1",
+  "minAppVersion": "1.12.0",
+  "description": "DEBUG!",
+  "author": "LeafChage",
+  "authorUrl": "https://github.com/LeafChage",
+  "isDesktopOnly": false
+}
