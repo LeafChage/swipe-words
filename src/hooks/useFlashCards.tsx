@@ -30,6 +30,7 @@ export const useFlashCards = (
                         id: file.path,
                         front: await repository.showQuizzFront(file),
                         answer: await repository.showQuizzBack(file),
+                        attempt: 0,
                         onRate: async (rating: Rating) => {
                             try {
                                 await repository.rate(file, rating);
@@ -57,8 +58,20 @@ export const useFlashCards = (
     const handleCardAction = useCallback(
         (card: FlashCardProps, rating: Rating) => {
             card.onRate?.(rating);
-            // Remove the card from the stack
-            setCards((prevCards) => prevCards.slice(1));
+            setCards((prevCards) => {
+                const [rated, ...rest] = prevCards;
+                if (!rated) {
+                    return prevCards;
+                }
+
+                // "again" means it wasn't remembered, so the scheduling written
+                // by `rate` isn't the whole story: put it at the very back of
+                // the deck we're holding so it comes round again this session.
+                // Anything else drops off the stack for good.
+                return rating === "again"
+                    ? [...rest, { ...rated, attempt: rated.attempt + 1 }]
+                    : rest;
+            });
         },
         []
     );

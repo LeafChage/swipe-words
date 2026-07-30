@@ -12,6 +12,11 @@ type CardData = {
 
 export type FlashCardProps = CardData & {
     onRate?: (rating: Rating) => void;
+    // how many times "again" has sent this card to the back of the deck in this
+    // session. Deck bookkeeping rather than card data, so the card component
+    // itself doesn't take it: the stack folds it into the React key instead, so
+    // a card coming back around remounts fresh (unflipped, no fly-off styling).
+    attempt: number;
 };
 
 const getSwipeStyle = (direction: "right" | "left" | null) => {
@@ -44,7 +49,9 @@ const directionForRating = (rating: Rating): "left" | "right" =>
 
 // `isTop` is what makes this card the one actually being looked at; the cards
 // stacked behind it are mounted but never visible.
-export const FlashCard: FC<FlashCardProps & { isTop: boolean }> = ({
+export const FlashCard: FC<
+    Omit<FlashCardProps, "attempt"> & { isTop: boolean }
+> = ({
     front,
     answer,
     onRate,
