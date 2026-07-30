@@ -19,7 +19,7 @@ export const FlashCardStack: FC<FlashCardStackProps> = ({ cards, onAction }) => 
                             const isTop = index === 0;
                             return (
                                 <div
-                                    key={card.id}
+                                    key={`${card.id}:${card.attempt}`}
                                     className="absolute left-0 top-0 h-full w-full transition-all duration-300 ease-out"
                                     style={{
                                         zIndex: cards.length - index,
