@@ -21,6 +21,37 @@ describe("ReviewState", () => {
     })
   })
 
+  describe("phase", () => {
+    test("a card with no review frontmatter is unseen", () => {
+      expect(ReviewState.phase(null)).toBe("unseen");
+    })
+
+    test("a card that has only ever been rated again is still learning", () => {
+      const failed = ReviewState.updateSchedule(stateWith(30, DefaultEase), "again", now);
+      expect(ReviewState.phase(failed)).toBe("learning");
+      expect(ReviewState.phase(ReviewState.new("card", now))).toBe("learning");
+    })
+
+    test("any rating other than again graduates the card to review", () => {
+      const fresh = ReviewState.new("card", now);
+      for (const rating of ["hard", "good", "easy"] as const) {
+        expect(ReviewState.phase(ReviewState.updateSchedule(fresh, rating, now)))
+          .toBe("review");
+      }
+    })
+  })
+
+  describe("isDue", () => {
+    test("is true for a card due earlier today", () => {
+      expect(ReviewState.isDue(stateWith(5, DefaultEase), new Date(2026, 0, 10, 23))).toBe(true);
+    })
+
+    test("is false for a card due tomorrow", () => {
+      const tomorrow = ReviewState.updateSchedule(stateWith(0, DefaultEase), "good", now);
+      expect(ReviewState.isDue(tomorrow, now)).toBe(false);
+    })
+  })
+
   describe("updateSchedule", () => {
     describe("again", () => {
       test("resets the interval to 0 (due again today) and lowers ease", () => {

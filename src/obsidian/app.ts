@@ -3,13 +3,14 @@ import type { App, TFile } from "obsidian";
 import { File } from "./x";
 import { XArray } from "@/x";
 import { ReviewState } from "@/core/review";
+import { Deck } from "@/core/deck";
 import type { Rating } from "@/core/rating";
 import { ISODateString } from "@/core/iso-date-string";
 
 export interface IObsidianRepository {
   findAllFiles: () => TFile[],
-  // the deck to start a session with: reviewed cards due today or earlier,
-  // plus up to `newCardsCount` never-reviewed ("new") cards.
+  // the deck to start a session with: learned cards due today or earlier, plus
+  // up to `newCardsCount` not-yet-learned ones (see `CardPhase`).
   findInitialCards: () => TFile[],
   rate: (file: TFile, rating: Rating) => Promise<void>,
   showQuizzFront: (file: TFile) => Promise<string>,
@@ -40,7 +41,7 @@ export class ObsidianRepository implements IObsidianRepository {
     return File.loadFilesInFolder(promptDir);
   }
 
-  // null = a "new" card: no (complete) sw-* review frontmatter yet.
+  // null = no (complete) sw-* review frontmatter yet, i.e. never presented.
   private readReviewState = (file: TFile): ReviewState | null => {
     const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
     const due = fm?.[DUE_KEY];
@@ -54,22 +55,22 @@ export class ObsidianRepository implements IObsidianRepository {
   }
 
   public findInitialCards = (): TFile[] => {
-    const now = new Date();
-    const all = this.findAllFiles();
+    const entries = this.findAllFiles().map((file) => ({
+      card: file,
+      id: file.path,
+      // `ctime` can be rewritten by a sync client re-creating the file, which
+      // reorders untouched cards but costs nothing else.
+      createdAt: file.stat.ctime,
+      state: this.readReviewState(file),
+    }));
 
-    // reviewed cards whose due date is today or earlier
-    const due = all.filter((file) => {
-      const state = this.readReviewState(file);
-      return state !== null && ISODateString.toDate(state.due) <= now;
-    });
-
-    // brand-new (never reviewed) cards, capped at newCardsCount
-    const newCardsCount = this.plugin.settings.newCardsCount ?? 0;
-    const newCards = XArray
-      .shuffle(all.filter((file) => this.readReviewState(file) === null))
-      .slice(0, newCardsCount);
-
-    return XArray.shuffle([...due, ...newCards]);
+    // which cards are picked is deterministic (`Deck.select`); the order they
+    // are asked in isn't, so the deck can't be answered from position alone.
+    return XArray.shuffle(Deck.select(
+      entries,
+      new Date(),
+      this.plugin.settings.newCardsCount ?? 0,
+    ));
   }
 
   public rate = async (file: TFile, rating: Rating): Promise<void> => {
