@@ -18,7 +18,14 @@ single CJS bundle Obsidian loads (`main.js` + `styles.css`).
 - `bun run dev:web` — browser-only dev server (`bun --hot ./src/index.html`);
   runs the React app against in-memory fixtures with no Obsidian involved
 - `bun run build` — one-off build: TS bundle (`build:ts`) + Tailwind CSS (`build:css`)
-- `bun run build:release` — `NODE_ENV=development` build, then zips `dist/main.js dist/styles.css manifest.json` into `swipe-card.zip`
+- `bun run build:release` — `NODE_ENV=production` build. `build.ts` reads it to
+  drop the sourcemap, and Bun inlines it, so the shipped bundle carries React's
+  production build — `StrictMode` does not double-invoke effects there
+- `bun run package` — copies `manifest.debug.json` in as `dist/manifest.json`
+  and zips it with `dist/main.js dist/styles.css` into `swipe-card.zip`. That
+  manifest is a *separate plugin* (`id: swipe-cards`, "Swipe Words Debug"), so
+  the zip can be installed alongside the real one; the release workflow does
+  not use it
 - `bun run lint` — ESLint over `src/` plus `tsc --noEmit`; this is the
   typecheck entry point, and CI runs it on release
 - `bun test` — run all tests (Bun's built-in test runner, files matched as `*.test.ts`)
@@ -43,7 +50,13 @@ The code is split into layers, and dependencies only point one direction:
 - **`src/core/`** — plain TypeScript, no Obsidian or React imports. Domain
   logic for spaced repetition: `rating.ts` (`Rating` = again/hard/good/easy),
   `review.ts` (`ReviewState` plus `ReviewState.new`/`updateSchedule` — the
-  ease/interval scheduling), `log.ts` (`ReviewLog`, built with a
+  ease/interval scheduling — and `CardPhase`/`ReviewState.phase`, which define
+  a card as still unlearned while `intervalDays === 0`, i.e. until something
+  other than `again` has been pressed on it), `deck.ts` (`Deck.select` — which
+  cards a session starts with: every due learned card, then `newCardsCount`
+  worth of unlearned ones, learning before unseen. Generic over the card type
+  so both repositories share it; deterministic, callers shuffle the result),
+  `log.ts` (`ReviewLog`, built with a
   fluent/telescoping builder), `iso-string.ts` / `iso-date-string.ts`
   (branded `ISOString` / `ISODateString` types), `diff.ts` (`{from, to}`
   shape used by `ReviewLog` fields), `tts-markup.ts` (parser for the
@@ -53,9 +66,11 @@ The code is split into layers, and dependencies only point one direction:
   testable with `bun test`.
 - **`src/obsidian/`** — the only layer allowed to import the `obsidian` API.
   - `app.ts`: `ObsidianRepository` implements `IObsidianRepository` — reads
-    files from the configured `quizzDirectory`; `findInitialCards` builds a
-    session deck from cards due today or earlier plus up to `newCardsCount`
-    never-reviewed ones; `rate` runs `ReviewState.updateSchedule` and writes
+    files from the configured `quizzDirectory`; `findInitialCards` reads each
+    file's review frontmatter and `stat.ctime` into `DeckEntry`s, hands them to
+    `Deck.select`, and shuffles only the result — the selection itself is
+    deterministic; `rate` runs
+    `ReviewState.updateSchedule` and writes
     `sw-due` / `sw-interval` / `sw-ease` back via
     `app.fileManager.processFrontMatter`; `showQuizzFront` reads the `front`
     key and `showQuizzBack` renders every `back-<label>` key into
@@ -96,8 +111,11 @@ The code is split into layers, and dependencies only point one direction:
   `flash-card/*`) — React components, styled with Tailwind utility classes.
   `useFlashCards` takes `IObsidianRepository`/`UIAPI` as arguments (the
   contexts are read in `flash-card-component.tsx`), loads `findInitialCards`
-  into `FlashCardProps[]`, and exposes `handleCardAction`, which rates the
-  card and drops it from the stack. `flash-card-stack.tsx` renders up to 3
+  into `FlashCardProps[]`, and exposes `handleCardAction`, which rates the card
+  and then either drops it from the stack or, for `again`, moves it to the very
+  back with `attempt` bumped — the stack keys on `id:attempt`, so a card coming
+  back around remounts unflipped instead of reappearing answer-side-up.
+  `flash-card-stack.tsx` renders up to 3
   stacked cards with a scale/translate effect; `flash-card.tsx` flips between
   question and answer faces and plays a fly-off animation before calling
   `onRate` — despite the plugin's name there is no touch-drag gesture, the
@@ -109,7 +127,14 @@ The code is split into layers, and dependencies only point one direction:
   `dev:web` entry point): `LocalRepository` serves in-memory card fixtures
   and `LocalUI` fakes `Notice`/modal with console logs and a plain overlay.
   Keep the provider tree here in the same shape as `obsidian/view.tsx` so the
-  harness stays representative.
+  harness stays representative — and route selection through the same
+  `Deck.select` rather than reimplementing it, which is how the harness
+  silently went on showing the old new-card rule once before. The fixtures are
+  laid out to make that rule visible: three `learning` cards (rated, but only
+  ever `again`) with staggered `due`s, five `unseen` ones drawn in list order,
+  and a due/not-due pair, against a budget of 5 — so the deck is the three
+  learning cards plus the first two unseen, and the console logs what was left
+  out.
 - **`src/x/`** — small generic utilities not specific to Obsidian or the
   domain (currently `XArray.shuffle`).
 
