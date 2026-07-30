@@ -8,7 +8,18 @@ Point it at a folder of notes — each note becomes a flashcard — and swipe or
 1. Install the plugin and enable it.
 2. In plugin settings, set **Quizz Directory** to the folder of notes you want to study.
 3. Run the **"Open Swipe words view"** command (Command Palette) to open the swipe view.
-4. Tap **Show** to flip a card and reveal its answer, then rate it **Again / Hard / Good / Easy** — this schedules when the card is next due.
+4. Tap **Show** to flip a card and reveal its answer, then rate it **Again / Hard / Good / Easy** — this schedules when the card is next due. **Again** also puts the card at the back of the current stack, so it comes round once more before the session ends.
+
+### Which cards a session shows
+
+- Every card that is **due** today or earlier.
+- Plus up to **New cards count** (plugin settings) cards you haven't learned yet.
+
+A card counts as not-yet-learned until you rate it something other than
+**Again** — being failed doesn't get it out of that budget. Those cards are
+taken oldest-failure-first, and only once they run out are never-seen notes
+added, in the order they were created. So the backlog is worked through in
+stable batches; when you have time for more, reopen the view for the next one.
 
 ### Note format
 
@@ -76,13 +87,13 @@ back-例文: 'A conclusion reached after consideration. !tts[It was a hard decis
 
 ## Release
 
-Bump `version` in `manifest.json`, then manually run the **Release**
-GitHub Actions workflow (`workflow_dispatch`). It builds with `bun run build:release` and uploads `swipe-card.<version>.zip` to a GitHub Release.
+Bump `version` in `manifest.json`, then run `./release.bash`: it tags the
+commit with that version and pushes the tag, which triggers the **Release**
+GitHub Actions workflow. The workflow builds with `bun run build:release` and
+creates a **draft** GitHub Release with `manifest.json`, `dist/main.js` and
+`dist/styles.css` attached as loose files.
 
 ## Roadmap / known limitations
 
-- **No reshuffle after finishing the stack** — rating a card "Again" keeps it due today, but once the stack empties there's currently no way to bring those cards back in the same session; you have to reopen the view.
 - **Review history isn't persisted** — `ReviewLog` (an ease/interval/due diff per review, `src/core/log.ts`) exists but nothing writes it anywhere yet.
-- **No "detail view"** — there's no way to see a card's full note content beyond the flipped `back-*` summary. A fuller detail screen using Obsidian's native markdown rendering (`src/obsidian/markdown-modal.ts`) is planned but not wired up to any UI trigger yet.
-- **No real swipe gesture** — despite the name, cards are advanced by tapping the Again / Hard / Good / Easy buttons; the fly-off animation is button-triggered. Touch-drag-to-swipe (`onTouchStart`/`onPointerMove`) isn't implemented yet.
 
