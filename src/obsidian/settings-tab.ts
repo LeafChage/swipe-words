@@ -1,6 +1,7 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import { SwipeWordsPlugin, type SaveableSetting } from "../main";
 import { FolderSuggestion } from "./folder-suggestion";
+import { DEFAULT_NEW_CARDS_COUNT, type DeckSetting } from "./settings";
 
 export class SwipeWordsPluginSettingTab extends PluginSettingTab {
   private readonly plugin: SaveableSetting
@@ -15,41 +16,78 @@ export class SwipeWordsPluginSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     new Setting(containerEl)
-      .setName("Quizz Directory")
-      .addText(text => {
+      .setName("Decks")
+      .setDesc(
+        "Each deck is one folder of notes with its own schedule. The "
+        + "\"Open Swipe words view\" command asks which one to open."
+      )
+      .addButton((button) =>
+        button
+          .setButtonText("Add deck")
+          .setCta()
+          .onClick(async () => {
+            await this.saveDecks([
+              ...this.plugin.settings.decks,
+              { path: "", newCardsCount: DEFAULT_NEW_CARDS_COUNT },
+            ]);
+            this.display();
+          }));
+
+    this.plugin.settings.decks.forEach((deck, index) => {
+      this.displayDeck(deck, index);
+    });
+  }
+
+  private displayDeck = (deck: DeckSetting, index: number) => {
+    new Setting(this.containerEl)
+      .setName(deck.path === "" ? "New deck" : deck.path)
+      .setDesc("Folder, and how many not-yet-learned cards a session may add")
+      .addText((text) => {
         const onChange = async (value: string) => {
-          this.plugin.settings.quizzDirectory = value;
-          await this.plugin.saveSetting("quizzDirectory", value.trim());
+          await this.updateDeck(index, { path: value.trim() });
         };
 
-        text.setPlaceholder("where is your quizz directory")
-          .setValue(this.plugin.settings.quizzDirectory ?? "")
-          .onChange(onChange)
+        text.setPlaceholder("folder of notes")
+          .setValue(deck.path)
+          .onChange(onChange);
 
-        new FolderSuggestion(this.app, text.inputEl, onChange);
-      });
-
-    new Setting(containerEl)
-      .setName("New Cards Count")
-      .setDesc("How many never-reviewed cards to add to each session")
-      .addText(text => {
+        new FolderSuggestion(this.app, text.inputEl, async (value) => {
+          await onChange(value);
+          // the row is titled after the path, so it has to be redrawn
+          this.display();
+        });
+      })
+      .addText((text) => {
         text.inputEl.type = "number";
         text.inputEl.min = "0";
+        text.inputEl.ariaLabel = "New cards per session";
 
-        text.setPlaceholder("e.g. 20")
-          .setValue(
-            this.plugin.settings.newCardsCount != null
-              ? String(this.plugin.settings.newCardsCount)
-              : ""
-          )
+        text.setPlaceholder("new cards")
+          .setValue(String(deck.newCardsCount))
           .onChange(async (value) => {
-            const n = Number(value);
-            if (!Number.isInteger(n) || n < 0) return;
-            this.plugin.settings.newCardsCount = n;
-            await this.plugin.saveSetting("newCardsCount", n);
+            const count = Number(value);
+            if (!Number.isInteger(count) || count < 0) return;
+            await this.updateDeck(index, { newCardsCount: count });
           });
-      });
+      })
+      .addExtraButton((button) =>
+        button
+          .setIcon("trash-2")
+          .setTooltip("Remove this deck")
+          .onClick(async () => {
+            await this.saveDecks(
+              this.plugin.settings.decks.filter((_, i) => i !== index));
+            this.display();
+          }));
+  }
+
+  private updateDeck = async (index: number, patch: Partial<DeckSetting>) => {
+    await this.saveDecks(this.plugin.settings.decks.map((deck, i) =>
+      i === index ? { ...deck, ...patch } : deck));
+  }
+
+  private saveDecks = async (decks: DeckSetting[]) => {
+    this.plugin.settings.decks = decks;
+    await this.plugin.saveSetting("decks", decks);
   }
 }
-
-

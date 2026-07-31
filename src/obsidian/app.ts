@@ -1,9 +1,10 @@
-import type { OfferableSetting } from "@/main";
 import type { App, TFile } from "obsidian";
+import type { DeckSetting } from "./settings";
 import { File } from "./x";
 import { XArray } from "@/x";
 import { ReviewState } from "@/core/review";
 import { Deck } from "@/core/deck";
+import { CardText } from "@/core/card-text";
 import type { Rating } from "@/core/rating";
 import { ISODateString } from "@/core/iso-date-string";
 
@@ -27,14 +28,16 @@ const FRONT_KEY = "front";
 const BACK_PREFIX = "back-";
 
 export class ObsidianRepository implements IObsidianRepository {
+  // one repository per deck: the folder and its budget are handed in rather
+  // than read from the settings, so several decks can be open side by side.
   public constructor(
     private readonly app: App,
-    private readonly plugin: OfferableSetting,
+    private readonly deck: DeckSetting,
   ) {
   }
 
   public findAllFiles = (): TFile[] => {
-    const promptDir = this.app.vault.getAbstractFileByPath(this.plugin.settings.quizzDirectory ?? "");
+    const promptDir = this.app.vault.getAbstractFileByPath(this.deck.path);
     if (!File.isFolder(promptDir)) {
       return [];
     }
@@ -66,11 +69,7 @@ export class ObsidianRepository implements IObsidianRepository {
 
     // which cards are picked is deterministic (`Deck.select`); the order they
     // are asked in isn't, so the deck can't be answered from position alone.
-    return XArray.shuffle(Deck.select(
-      entries,
-      new Date(),
-      this.plugin.settings.newCardsCount ?? 0,
-    ));
+    return XArray.shuffle(Deck.select(entries, new Date(), this.deck.newCardsCount));
   }
 
   public rate = async (file: TFile, rating: Rating): Promise<void> => {
@@ -86,10 +85,8 @@ export class ObsidianRepository implements IObsidianRepository {
 
   public showQuizzFront = (file: TFile): Promise<string> => {
     const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-    const front = fm?.[FRONT_KEY];
-    // frontmatter is untyped: `front: 2026` parses as a number, and the tts
-    // markup parser needs a real string.
-    return Promise.resolve(front == null ? "" : String(front));
+    // may be a single value or a list of lines — see `CardText`
+    return Promise.resolve(CardText.from(fm?.[FRONT_KEY]));
   }
 
   public showQuizzBack = (file: TFile): Promise<string> => {

@@ -4,6 +4,7 @@ import type { IObsidianRepository } from "@/obsidian/app";
 import type { Rating } from "@/core/rating";
 import { ReviewState } from "@/core/review";
 import { Deck } from "@/core/deck";
+import { CardText } from "@/core/card-text";
 import { ISODateString } from "@/core/iso-date-string";
 import { XArray } from "@/x";
 
@@ -15,8 +16,10 @@ import { XArray } from "@/x";
 export interface LocalCardFixture {
   basename: string;
   back: string;
-  // defaults to `basename`; set it to exercise !tts markup on the front.
-  front?: string;
+  // defaults to `basename`; set it to exercise !tts markup on the front. A
+  // list stands for the list form a note may write it in — same shape the
+  // frontmatter hands over, so the harness runs the real `CardText.from`.
+  front?: string | string[];
   // undefined = an `unseen` card that has never been reviewed yet.
   review?: ReviewState;
 }
@@ -24,7 +27,7 @@ export interface LocalCardFixture {
 interface LocalCard {
   basename: string;
   back: string;
-  front?: string;
+  front?: string | string[];
   // undefined = an `unseen` card that has never been reviewed yet.
   review?: ReviewState;
   // stands in for `TFile.stat.ctime`: fixtures are "created" in the order they
@@ -41,11 +44,18 @@ const failedDaysAgo = (basename: string, days: number): ReviewState => ({
 
 // Never reviewed. These are drawn in the order listed here (see `createdAt`),
 // and only after `learning` has taken its share of the budget — so with the
-// default budget of 5 and 3 learning cards, exactly the first two show up.
+// default budget of 6 and 3 learning cards, exactly the first three show up.
 export const DEFAULT_LOCAL_NEW_FIXTURES: LocalCardFixture[] = [
   // `auto` on both sides: the word reads itself aloud as the card comes up,
   // the example sentence when the card is flipped
   { basename: "apple", front: "!tts[apple](en-US, auto)", back: "- **意味**: りんご\n- **例文**: !tts[A common, round fruit with red, green, or yellow skin.](en-US, auto)" },
+  // a front written as a list, one entry per line, with an empty entry for the
+  // gap and a tts tag on the last line
+  {
+    basename: "multi-line front",
+    front: ["Fill in the blank:", "", "I ____ to the station !tts[every morning](en-US)"],
+    back: "- **答え**: walk\n- **note**: the front of this card is a list, not a single line.",
+  },
   // mixed plain text and two tts tags in different languages, to exercise
   // segment splitting in the browser harness
   { basename: "decision", back: "- **意味**: !tts[決断](ja-JP) (けつだん)\n- **例文**: A conclusion or resolution reached after consideration. → !tts[It was a hard decision.](en-US)" },
@@ -116,7 +126,7 @@ export class LocalRepository implements IObsidianRepository {
     fixtures: LocalCardFixture[] = DEFAULT_LOCAL_FIXTURES,
     // small on purpose: the default fixtures hold more unlearned cards than
     // this, so the budget is visibly doing something.
-    newCardsCount = 5,
+    newCardsCount = 6,
   ) {
     this.cards = fixtures.map((f, index) => ({
       basename: f.basename,
@@ -172,7 +182,7 @@ export class LocalRepository implements IObsidianRepository {
   }
 
   public showQuizzFront = (file: TFile): Promise<string> => {
-    return Promise.resolve(this.findCard(file).front ?? file.basename);
+    return Promise.resolve(CardText.from(this.findCard(file).front ?? file.basename));
   }
 
   public showQuizzBack = (file: TFile): Promise<string> => {

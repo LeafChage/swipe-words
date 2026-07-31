@@ -34,6 +34,29 @@ describe("TtsMarkup.parse", () => {
     ]);
   });
 
+  // a `front` (or `back-*`) written as a YAML block scalar arrives here with
+  // its line breaks intact, and the card renders them as line breaks
+  describe("multi-line values", () => {
+    it("keeps the line breaks in the text between tags", () => {
+      expect(TtsMarkup.parse("first line\nsecond line")).toEqual([
+        { kind: "text", text: "first line\nsecond line" },
+      ]);
+    });
+
+    it("finds a tag on each line", () => {
+      expect(TtsMarkup.parse("!tts[apple](en)\n!tts[りんご](ja-JP)")).toEqual([
+        { kind: "tts", text: "apple", lang: "en", autoPlay: false },
+        { kind: "text", text: "\n" },
+        { kind: "tts", text: "りんご", lang: "ja-JP", autoPlay: false },
+      ]);
+    });
+
+    it("does not let a tag span a line break", () => {
+      const source = "!tts[apple\nりんご](en)";
+      expect(TtsMarkup.parse(source)).toEqual([{ kind: "text", text: source }]);
+    });
+  });
+
   it("trims padding inside the brackets", () => {
     expect(TtsMarkup.parse("!tts[  hello  ](  en-US  )")).toEqual([
       { kind: "tts", text: "hello", lang: "en-US", autoPlay: false },

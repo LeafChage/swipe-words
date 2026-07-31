@@ -59,31 +59,48 @@ The code is split into layers, and dependencies only point one direction:
   `log.ts` (`ReviewLog`, built with a
   fluent/telescoping builder), `iso-string.ts` / `iso-date-string.ts`
   (branded `ISOString` / `ISODateString` types), `diff.ts` (`{from, to}`
-  shape used by `ReviewLog` fields), `tts-markup.ts` (parser for the
+  shape used by `ReviewLog` fields), `card-text.ts` (`CardText.from` — reads a
+  frontmatter value into the string a card side renders; a list becomes one
+  line per entry, which is how a `front` spans several lines), `tts-markup.ts`
+  (parser for the
   `!tts[text](lang)` inline notation). `ReviewState` is live — `rate()`
   drives it — but nothing persists `ReviewLog` anywhere yet. When extending
   review logic, keep it here and keep it Obsidian-free so it stays unit
   testable with `bun test`.
 - **`src/obsidian/`** — the only layer allowed to import the `obsidian` API.
-  - `app.ts`: `ObsidianRepository` implements `IObsidianRepository` — reads
-    files from the configured `quizzDirectory`; `findInitialCards` reads each
+  - `app.ts`: `ObsidianRepository` implements `IObsidianRepository` — one
+    instance per deck, built with the `DeckSetting` it serves rather than
+    reading the settings itself, so several decks can be open at once. It
+    reads files from that deck's folder; `findInitialCards` reads each
     file's review frontmatter and `stat.ctime` into `DeckEntry`s, hands them to
     `Deck.select`, and shuffles only the result — the selection itself is
     deterministic; `rate` runs
     `ReviewState.updateSchedule` and writes
     `sw-due` / `sw-interval` / `sw-ease` back via
     `app.fileManager.processFrontMatter`; `showQuizzFront` reads the `front`
-    key and `showQuizzBack` renders every `back-<label>` key into
+    key through `CardText.from` (so it may be a scalar or a list of lines) and
+    `showQuizzBack` renders every `back-<label>` key into
     `- **label**: value` lines.
   - `api.ts`: `ObsidianUI` implements `UIAPI` — thin wrapper around
     `Notice` and `MarkdownModal`. `markdownModal` has no UI trigger yet.
   - `context.tsx`: React contexts (`RepositoryContext`, `UIAPIContext`) that
     inject the above two into the component tree.
-  - `view.tsx`: `SwipeWordsView extends ItemView` — mounts the React root
-    and provides the context values from the plugin instance.
-  - `settings.ts` / `settings-tab.ts` / `folder-suggestion.ts`: plugin
-    settings (`quizzDirectory`, `newCardsCount`) and their settings-tab UI,
-    including a folder-path autocomplete.
+  - `view.tsx`: `SwipeWordsView extends ItemView` — mounts the React root and
+    provides the context values. Which deck it shows lives in the *view state*
+    (`{ directory }`, via `getState`/`setState`), which is what lets Obsidian
+    restore every open deck on restart; the deck's budget is looked up from the
+    settings by path at render time. `render()` is guarded on the directory
+    actually changing: a fresh `ObsidianRepository` is what `useFlashCards`
+    reloads on, so re-rendering for any other reason would throw away the stack
+    in progress.
+  - `settings.ts` / `settings-tab.ts` / `folder-suggestion.ts` /
+    `deck-suggestion.ts`: settings are a list of `DeckSetting`
+    (`{ path, newCardsCount }`), edited as add/remove rows with a folder-path
+    autocomplete. `SwipeWordsPluginSettings.from` normalises whatever
+    `loadData()` returns, including migrating the single pre-deck
+    `quizzDirectory`/`newCardsCount` pair into the first deck — it is plain
+    data, so `settings.test.ts` covers it. `DeckSuggestion` is the
+    `FuzzySuggestModal` the open command shows when more than one deck exists.
   - `markdown-modal.ts`, `x.ts` (file/folder helpers).
 - **`src/tts/`** — text-to-speech behind the `TtsAPI` interface, injected via
   `TtsContext`. Deliberately *not* under `obsidian/`: `WebSpeechTts` is plain
@@ -104,6 +121,10 @@ The code is split into layers, and dependencies only point one direction:
 - **`src/main.ts`** — `SwipeWordsPlugin extends Plugin`, the Obsidian entry
   point. Registers the view, the "Open Swipe words view" command, and the
   settings tab; owns `settings` and persists them via `saveData`/`loadData`.
+  The command runs `openDeck`: no decks → a `Notice`, one deck → open it, more
+  → `DeckSuggestion`. `activateView` reveals an already-open leaf for that
+  folder instead of opening a second one, since two stacks over the same deck
+  could rate the same card twice.
   Implements `SaveableSetting`/`OfferableSetting` (defined here), which is
   the interface `obsidian/app.ts` and `obsidian/settings-tab.ts` depend on
   instead of importing the concrete plugin class.

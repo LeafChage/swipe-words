@@ -6,14 +6,14 @@ Point it at a folder of notes — each note becomes a flashcard — and swipe or
 ## Usage
 
 1. Install the plugin and enable it.
-2. In plugin settings, set **Quizz Directory** to the folder of notes you want to study.
-3. Run the **"Open Swipe words view"** command (Command Palette) to open the swipe view.
+2. In plugin settings, **Add deck** and point it at a folder of notes. Add as many decks as you like — each is a separate folder with its own schedule and its own **new cards** budget.
+3. Run the **"Open Swipe words view"** command (Command Palette). With more than one deck configured it asks which to open; each deck opens in its own tab, so several can be studied side by side. Opening a deck that is already open just switches to it.
 4. Tap **Show** to flip a card and reveal its answer, then rate it **Again / Hard / Good / Easy** — this schedules when the card is next due. **Again** also puts the card at the back of the current stack, so it comes round once more before the session ends.
 
 ### Which cards a session shows
 
-- Every card that is **due** today or earlier.
-- Plus up to **New cards count** (plugin settings) cards you haven't learned yet.
+- Every card in that deck's folder that is **due** today or earlier.
+- Plus up to that deck's **new cards** count of cards you haven't learned yet.
 
 A card counts as not-yet-learned until you rate it something other than
 **Again** — being failed doesn't get it out of that budget. Those cards are
@@ -25,7 +25,16 @@ stable batches; when you have time for more, reopen the view for the next one.
 
 Each note in the quizz directory is one flashcard:
 
-- **Front**: the note's `front` frontmatter field.
+- **Front**: the note's `front` frontmatter field. Write it as a list when the question needs more than one line — one entry per line, an empty entry for a blank line:
+
+  ```yaml
+  ---
+  front:
+    - Fill in the blank:
+    -
+    - I ____ to the station every morning
+  ---
+  ```
 - **Back**: one row per `back-<label>` frontmatter key, shown in the order they're written in the file, e.g.:
 
   ```yaml
