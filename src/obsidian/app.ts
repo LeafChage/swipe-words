@@ -4,6 +4,7 @@ import { File } from "./x";
 import { XArray } from "@/x";
 import { ReviewState } from "@/core/review";
 import { Deck } from "@/core/deck";
+import { CardText } from "@/core/card-text";
 import type { Rating } from "@/core/rating";
 import { ISODateString } from "@/core/iso-date-string";
 
@@ -84,10 +85,8 @@ export class ObsidianRepository implements IObsidianRepository {
 
   public showQuizzFront = (file: TFile): Promise<string> => {
     const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-    const front = fm?.[FRONT_KEY];
-    // frontmatter is untyped: `front: 2026` parses as a number, and the tts
-    // markup parser needs a real string.
-    return Promise.resolve(front == null ? "" : String(front));
+    // may be a single value or a list of lines — see `CardText`
+    return Promise.resolve(CardText.from(fm?.[FRONT_KEY]));
   }
 
   public showQuizzBack = (file: TFile): Promise<string> => {

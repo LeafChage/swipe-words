@@ -20,8 +20,14 @@ export const FlashCardBody: FC<FlashCardBodyProps> = ({
                 className="relative h-full w-full transition-transform duration-500 [transform-style:preserve-3d]"
                 style={{ transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)" }}
             >
-                <FlashCardFace label="Question" className="items-center justify-center text-center">
-                    <h1 className="text-3xl font-bold leading-tight text-slate-900">
+                <FlashCardFace label="Question" className="items-center overflow-auto text-center">
+                    {/* `whitespace-pre-line`: a `front` written as a YAML block
+                        scalar keeps its line breaks, and HTML would otherwise
+                        collapse them into single spaces. `my-auto` centres the
+                        question the way the face itself used to — but a front
+                        long enough to overflow then scrolls from its first
+                        line, instead of having the top cut off out of reach. */}
+                    <h1 className="my-auto whitespace-pre-line text-3xl font-bold leading-tight text-slate-900">
                         <TtsMarkupText source={front} />
                     </h1>
                 </FlashCardFace>
