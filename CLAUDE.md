@@ -59,7 +59,10 @@ The code is split into layers, and dependencies only point one direction:
   `log.ts` (`ReviewLog`, built with a
   fluent/telescoping builder), `iso-string.ts` / `iso-date-string.ts`
   (branded `ISOString` / `ISODateString` types), `diff.ts` (`{from, to}`
-  shape used by `ReviewLog` fields), `tts-markup.ts` (parser for the
+  shape used by `ReviewLog` fields), `card-text.ts` (`CardText.from` — reads a
+  frontmatter value into the string a card side renders; a list becomes one
+  line per entry, which is how a `front` spans several lines), `tts-markup.ts`
+  (parser for the
   `!tts[text](lang)` inline notation). `ReviewState` is live — `rate()`
   drives it — but nothing persists `ReviewLog` anywhere yet. When extending
   review logic, keep it here and keep it Obsidian-free so it stays unit
@@ -75,7 +78,8 @@ The code is split into layers, and dependencies only point one direction:
     `ReviewState.updateSchedule` and writes
     `sw-due` / `sw-interval` / `sw-ease` back via
     `app.fileManager.processFrontMatter`; `showQuizzFront` reads the `front`
-    key and `showQuizzBack` renders every `back-<label>` key into
+    key through `CardText.from` (so it may be a scalar or a list of lines) and
+    `showQuizzBack` renders every `back-<label>` key into
     `- **label**: value` lines.
   - `api.ts`: `ObsidianUI` implements `UIAPI` — thin wrapper around
     `Notice` and `MarkdownModal`. `markdownModal` has no UI trigger yet.

@@ -25,7 +25,16 @@ stable batches; when you have time for more, reopen the view for the next one.
 
 Each note in the quizz directory is one flashcard:
 
-- **Front**: the note's `front` frontmatter field.
+- **Front**: the note's `front` frontmatter field. Write it as a list when the question needs more than one line — one entry per line, an empty entry for a blank line:
+
+  ```yaml
+  ---
+  front:
+    - Fill in the blank:
+    -
+    - I ____ to the station every morning
+  ---
+  ```
 - **Back**: one row per `back-<label>` frontmatter key, shown in the order they're written in the file, e.g.:
 
   ```yaml
