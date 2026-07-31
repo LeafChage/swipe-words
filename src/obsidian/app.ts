@@ -1,5 +1,5 @@
-import type { OfferableSetting } from "@/main";
 import type { App, TFile } from "obsidian";
+import type { DeckSetting } from "./settings";
 import { File } from "./x";
 import { XArray } from "@/x";
 import { ReviewState } from "@/core/review";
@@ -27,14 +27,16 @@ const FRONT_KEY = "front";
 const BACK_PREFIX = "back-";
 
 export class ObsidianRepository implements IObsidianRepository {
+  // one repository per deck: the folder and its budget are handed in rather
+  // than read from the settings, so several decks can be open side by side.
   public constructor(
     private readonly app: App,
-    private readonly plugin: OfferableSetting,
+    private readonly deck: DeckSetting,
   ) {
   }
 
   public findAllFiles = (): TFile[] => {
-    const promptDir = this.app.vault.getAbstractFileByPath(this.plugin.settings.quizzDirectory ?? "");
+    const promptDir = this.app.vault.getAbstractFileByPath(this.deck.path);
     if (!File.isFolder(promptDir)) {
       return [];
     }
@@ -66,11 +68,7 @@ export class ObsidianRepository implements IObsidianRepository {
 
     // which cards are picked is deterministic (`Deck.select`); the order they
     // are asked in isn't, so the deck can't be answered from position alone.
-    return XArray.shuffle(Deck.select(
-      entries,
-      new Date(),
-      this.plugin.settings.newCardsCount ?? 0,
-    ));
+    return XArray.shuffle(Deck.select(entries, new Date(), this.deck.newCardsCount));
   }
 
   public rate = async (file: TFile, rating: Rating): Promise<void> => {
